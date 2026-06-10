@@ -1,0 +1,1033 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Maria Gabriela — O Amor que Transcende</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
+html,body{width:100%;height:100%;background:#000010;overflow:hidden;touch-action:none;}
+body{display:block;position:relative;}
+canvas{display:block;touch-action:none;position:absolute;}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script>
+// ═══════════════════════════════════════════════
+// SETUP & RESPONSIVE
+// ═══════════════════════════════════════════════
+const W=800,H=600;
+const canvas=document.getElementById('c');
+const ctx=canvas.getContext('2d');
+canvas.width=W; canvas.height=H;
+
+let gameScale=1, offX=0, offY=0;
+function resize(){
+  // Cover: preenche a tela inteira, cortando o excesso
+  const sx=window.innerWidth/W, sy=window.innerHeight/H;
+  gameScale=Math.min(sx,sy); // Alterado de Math.max para Math.min para garantir que todo o jogo apareça na tela sem cortes
+  const cw=W*gameScale, ch=H*gameScale;
+  canvas.style.width=cw+'px';
+  canvas.style.height=ch+'px';
+  canvas.style.left=((window.innerWidth-cw)/2)+'px';
+  canvas.style.top=((window.innerHeight-ch)/2)+'px';
+  offX=(window.innerWidth-cw)/2;
+  offY=(window.innerHeight-ch)/2;
+}
+window.addEventListener('resize',resize); resize();
+
+// ═══════════════════════════════════════════════
+// IMAGES
+// ═══════════════════════════════════════════════
+let imgMariaLoaded=false, imgSirleneLoaded=false;
+const imgMaria=new Image();
+imgMaria.onload=()=>{ imgMariaLoaded=true; };
+imgMaria.onerror=()=>{ imgMariaLoaded=false; };
+imgMaria.src='pilotoMariaGabriela.jpeg';
+
+const imgSirlene=new Image();
+imgSirlene.onload=()=>{ imgSirleneLoaded=true; };
+imgSirlene.onerror=()=>{ imgSirleneLoaded=false; };
+imgSirlene.src='copilotoSirlene.jpeg';
+
+if(!CanvasRenderingContext2D.prototype.roundRect){
+  CanvasRenderingContext2D.prototype.roundRect=function(x,y,w,h,r){
+    this.beginPath();
+    this.moveTo(x+r,y); this.lineTo(x+w-r,y); this.arcTo(x+w,y,x+w,y+r,r);
+    this.lineTo(x+w,y+h-r); this.arcTo(x+w,y+h,x+w-r,y+h,r);
+    this.lineTo(x+r,y+h); this.arcTo(x,y+h,x,y+h-r,r);
+    this.lineTo(x,y+r); this.arcTo(x,y,x+r,y,r);
+    this.closePath();
+  };
+}
+
+// ═══════════════════════════════════════════════
+// DATA
+// ═══════════════════════════════════════════════
+const LEVELS=[
+  {id:1,name:"Ansiedade",sub:"As Borboletas no Estômago",col:"#FF8C00",
+   sirlene:"Minha filha, a ansiedade quer te fazer acreditar que o pior sempre acontece. Mas olha — você já chegou até aqui! Cada coraçãozinho que você disparar é uma prova de que é mais forte do que ela!",
+   maria:"Não vai ser a ansiedade que vai me parar hoje! Vou em frente!",
+   mariaWin:"Provei pra mim mesma que consigo. Mais um passo dado!",
+   lesson:'"A ansiedade mente sobre o futuro.\nVocê já sobreviveu a 100% dos seus piores dias.\nE vai sobreviver a todos que vierem depois."',
+   eCount:12,eDelay:100,eHp:2,eSpd:3,eBspd:3,eRate:90,pat:'wave',sym:'〜'},
+  {id:2,name:"Medo",sub:"O Bicho que Mora no Escuro",col:"#9B2FE8",
+   sirlene:"O medo parece enorme no escuro, mas vai murchando quando a gente acende a luz. E você, meu bem, é a luz mais bonita que eu já vi. Age mesmo com o coração acelerado — isso é coragem!",
+   maria:"Tenho medo sim... mas vou mesmo assim. Coragem não é não ter medo!",
+   mariaWin:"O medo passou. E eu fiquei. Sempre fico.",
+   lesson:'"Coragem não é ausência de medo.\nÉ decidir que algo é mais importante\ndo que o medo que você sente."',
+   eCount:15,eDelay:90,eHp:2,eSpd:2.5,eBspd:3.5,eRate:80,pat:'stealth',sym:'👁'},
+  {id:3,name:"Insegurança",sub:"A Voz que Duvida de Você",col:"#888",
+   sirlene:"Quantas vezes você duvidou de si mesma e mesmo assim foi em frente? Essa voz que diz que você não é boa o suficiente mente. Eu te vi crescer, te vi batalhar. Você é extraordinária, Maria Gabriela.",
+   maria:"Essa voz pode calar a boca! Eu sei o que valho!",
+   mariaWin:"Ela me disse que sou capaz. Ela sempre esteve certa.",
+   lesson:'"A insegurança é só falta de evidências\nsobre o quanto você é capaz.\nAs evidências já existem — olha pra trás."',
+   eCount:16,eDelay:85,eHp:3,eSpd:2.5,eBspd:3,eRate:85,pat:'split',sym:'?'},
+  {id:4,name:"Solidão",sub:"O Silêncio que Pesa",col:"#1E6BB8",
+   sirlene:"Solidão é quando a gente esquece que o amor dentro de nós ainda existe. Mesmo quando parece que não tem ninguém — tem. Eu estou aqui. E há pessoas que te amam mais do que você imagina.",
+   maria:"Me sentindo sozinha? Não. Tenho meu coração comigo. E você, Sirlene.",
+   mariaWin:"Não estou sozinha. Nunca estive de verdade.",
+   lesson:'"Solidão não é estar sem pessoas.\nÉ esquecer do amor que já existe\ndentro de você e ao seu redor."',
+   eCount:22,eDelay:70,eHp:1,eSpd:2,eBspd:2.5,eRate:120,pat:'swarm',sym:'∅'},
+  {id:5,name:"Dor",sub:"O Peso que Parece Demais",col:"#CC0000",
+   sirlene:"Eu sei que dói, meu coração. A dor é real e não tem jeito fácil de passar por ela. Mas dor também é transformação. O que te machuca hoje também te molda em algo mais forte amanhã.",
+   maria:"Isso vai doer, eu sei. Mas eu aguento. Sempre aguento.",
+   mariaWin:"A dor passou. E eu ainda estou aqui, de pé.",
+   lesson:'"A dor não define quem você é.\nEla define quem você está se tornando.\nE você está se tornando algo lindo."',
+   eCount:14,eDelay:88,eHp:4,eSpd:3.5,eBspd:4,eRate:75,pat:'charge',sym:'✕'},
+  {id:6,name:"Depressão",sub:"O Peso Cinza de Todo Dia",col:"#666",
+   sirlene:"Quando tudo parece pesado demais, quando a cama é o único lugar que faz sentido — lembra: até a noite mais escura tem fim. Um passo de cada vez, minha filha. Um único passo já é vitória.",
+   maria:"Esse peso cinza não vai me engolir. Um passo. Só um passo.",
+   mariaWin:"Um passo de cada vez. E olha onde um passo me trouxe.",
+   lesson:'"Depressão é uma mentira que parece real.\nMas a luz sempre volta.\nE você merece ver essa luz."',
+   eCount:10,eDelay:110,eHp:6,eSpd:1.8,eBspd:4.5,eRate:65,pat:'heavy',sym:'░'},
+  {id:7,name:"Doença",sub:"O Corpo que Pede Socorro",col:"#55AA00",
+   sirlene:"Cuidar do corpo também é cuidar do amor que você carrega. Você cuidou de mim com tanto carinho quando precisei. Agora cuida de você mesma com esse mesmo carinho. Faz isso por mim, tá?",
+   maria:"Meu corpo é meu lar. Eu cuido dele porque mereço.",
+   mariaWin:"Cuido de mim porque mereço ser cuidada. Simples assim.",
+   lesson:'"Seu corpo é o lar do seu amor.\nCuidar dele não é fraqueza —\né o maior ato de coragem."',
+   eCount:18,eDelay:80,eHp:3,eSpd:2.2,eBspd:3.5,eRate:72,pat:'spread',sym:'⊗'},
+  {id:8,name:"Raiva",sub:"O Fogo que Queima Por Dentro",col:"#FF4500",
+   sirlene:"A raiva pode ser veneno ou combustível — você escolhe o que fazer com ela. Quando vier, não deixa ela te consumir. Transforma em força. Você sabe como fazer isso.",
+   maria:"Transformo essa raiva em força. É meu combustível hoje!",
+   mariaWin:"A raiva virou força. E a força me trouxe até aqui.",
+   lesson:'"Raiva não resolvida vira peso.\nRaiva transformada vira superação.\nVocê tem o poder de escolher."',
+   eCount:20,eDelay:72,eHp:3,eSpd:4.5,eBspd:5,eRate:60,pat:'aggressive',sym:'★'},
+  {id:9,name:"Perda",sub:"O Vazio que Fica",col:"#AA44AA",
+   sirlene:"Perder é uma das coisas mais difíceis da vida. Eu sei disso melhor do que ninguém agora. Mas o amor que sentimos nunca desaparece — ele fica guardado em cada memória, em cada sorriso que nos ensinou.",
+   maria:"Cada perda me moldou. O que se perde em forma, fica em amor.",
+   mariaWin:"O que se perde em forma, permanece em amor. Para sempre.",
+   lesson:'"Perda não é o fim do amor.\nÉ a prova de que algo foi real,\nprofundo e que valeu cada momento."',
+   eCount:22,eDelay:75,eHp:4,eSpd:3,eBspd:4.2,eRate:62,pat:'wave_heavy',sym:'✦'},
+  {id:10,name:"Ele",sub:"O Último Obstáculo — A Batalha Final",col:"#4488FF",
+   sirlene:"Minha filha, presta atenção: esse não é seu inimigo. Ele está sofrendo — preso numa dor que não sabe como sair. Você vai entrar nessa batalha não para destruir, mas para SALVAR. O amor que você carrega é o único remédio. Vai lá!",
+   maria:"Isso é por tudo que vivemos juntos... Vou te salvar. Eu prometo.",
+   mariaWin:"Consegui. O amor chegou onde precisava chegar.",
+   lesson:'"Às vezes o amor mais corajoso\né o que salva quem não consegue se salvar.\nVocê chegou até aqui. Você conseguiu."',
+   eCount:0,eDelay:0,eHp:0,eSpd:0,eBspd:0,eRate:0,pat:'boss',sym:''},
+];
+
+// ═══════════════════════════════════════════════
+// STATE
+// ═══════════════════════════════════════════════
+let gs='intro'; // intro|story|playing|boss|levelEnd|gameover|victory
+let currentLevel=0, score=0, stateTimer=0;
+let dialogStep=0; // 0=sirlene speaks, 1=maria responds
+
+const player={x:120,y:H/2,speed:5,hp:100,maxHp:100,loveCharge:0,shootCooldown:0,invincible:0};
+let bullets=[],eBullets=[],enemies=[],particles=[],floats=[],boss=null;
+let spawnTimer=0,spawnCount=0,allSpawned=false;
+
+// ═══════════════════════════════════════════════
+// INPUT — KEYBOARD
+// ═══════════════════════════════════════════════
+const keys={};
+window.addEventListener('keydown',e=>{
+  if(['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code))e.preventDefault();
+  keys[e.code]=true;
+  if(e.code==='Space'||e.code==='Enter') handleAction();
+});
+window.addEventListener('keyup',e=>{keys[e.code]=false;});
+
+function handleAction(){
+  if(gs==='intro'){startLevel(0);}
+  else if(gs==='story'){
+    if(dialogStep===0){dialogStep=1;}
+    else{gs='playing';stateTimer=0;}
+  }
+  else if(gs==='levelEnd'&&stateTimer>90){advanceLevel();}
+  else if(gs==='gameover'){resetGame();}
+  else if(gs==='victory'){resetGame();}
+}
+
+// ═══════════════════════════════════════════════
+// INPUT — TOUCH
+// ═══════════════════════════════════════════════
+const touch={
+  joy:{active:false,id:-1,bx:130,by:H-110,x:0,y:0},
+  fire:{active:false,id:-1},
+};
+const JOY_R=60, JOY_DEAD=10;
+
+function toGame(cx,cy){return{x:(cx-offX)/gameScale,y:(cy-offY)/gameScale};}
+
+canvas.addEventListener('touchstart',e=>{
+  e.preventDefault();
+  if(gs==='intro'||gs==='story'||gs==='levelEnd'||gs==='gameover'||gs==='victory'){
+    handleAction(); return;
+  }
+  Array.from(e.changedTouches).forEach(t=>{
+    const g=toGame(t.clientX,t.clientY);
+    if(g.x<W/2){
+      touch.joy.active=true; touch.joy.id=t.identifier;
+      touch.joy.bx=g.x; touch.joy.by=g.y;
+      touch.joy.x=g.x; touch.joy.y=g.y;
+    } else {
+      touch.fire.active=true; touch.fire.id=t.identifier;
+    }
+  });
+},{passive:false});
+
+canvas.addEventListener('touchmove',e=>{
+  e.preventDefault();
+  Array.from(e.changedTouches).forEach(t=>{
+    if(t.identifier===touch.joy.id){
+      const g=toGame(t.clientX,t.clientY);
+      const dx=g.x-touch.joy.bx, dy=g.y-touch.joy.by;
+      const d=Math.sqrt(dx*dx+dy*dy);
+      if(d>JOY_R){touch.joy.x=touch.joy.bx+dx/d*JOY_R; touch.joy.y=touch.joy.by+dy/d*JOY_R;}
+      else{touch.joy.x=g.x; touch.joy.y=g.y;}
+    }
+  });
+},{passive:false});
+
+canvas.addEventListener('touchend',e=>{
+  e.preventDefault();
+  Array.from(e.changedTouches).forEach(t=>{
+    if(t.identifier===touch.joy.id){touch.joy.active=false; touch.joy.id=-1;}
+    if(t.identifier===touch.fire.id){touch.fire.active=false; touch.fire.id=-1;}
+  });
+},{passive:false});
+
+// ═══════════════════════════════════════════════
+// STARS
+// ═══════════════════════════════════════════════
+const stars=Array.from({length:200},()=>({
+  x:Math.random()*W,y:Math.random()*H,
+  spd:Math.random()*1.8+0.2,sz:Math.random()*2.2+0.3,
+  a:Math.random()*0.7+0.3,tw:Math.random()*Math.PI*2,
+}));
+function updateStars(){stars.forEach(s=>{s.x-=s.spd;s.tw+=0.04;if(s.x<0){s.x=W;s.y=Math.random()*H;}});}
+function drawStars(){
+  stars.forEach(s=>{
+    ctx.globalAlpha=s.a*(0.5+Math.sin(s.tw)*0.5);
+    ctx.fillStyle='#fff';
+    ctx.beginPath();ctx.arc(s.x,s.y,s.sz/2,0,Math.PI*2);ctx.fill();
+  });
+  ctx.globalAlpha=1;
+}
+
+// ═══════════════════════════════════════════════
+// DRAW: HEART
+// ═══════════════════════════════════════════════
+function heart(x,y,sz,col,al=1){
+  ctx.save();ctx.globalAlpha=al;ctx.fillStyle=col;
+  ctx.shadowBlur=6;ctx.shadowColor=col;
+  ctx.beginPath();
+  ctx.moveTo(x,y+sz*0.35);
+  ctx.bezierCurveTo(x,y,x-sz,y,x-sz,y+sz*0.4);
+  ctx.bezierCurveTo(x-sz,y+sz*0.85,x,y+sz*1.15,x,y+sz*1.35);
+  ctx.bezierCurveTo(x,y+sz*1.15,x+sz,y+sz*0.85,x+sz,y+sz*0.4);
+  ctx.bezierCurveTo(x+sz,y,x,y,x,y+sz*0.35);
+  ctx.fill();ctx.shadowBlur=0;ctx.restore();
+}
+
+// ═══════════════════════════════════════════════
+// DRAW: MARIA PORTRAIT (foto real)
+// ═══════════════════════════════════════════════
+function drawMaria(cx,cy,scale=1){
+  const R=44;
+  ctx.save();ctx.translate(cx,cy);ctx.scale(scale,scale);
+  // glow
+  ctx.shadowBlur=14;ctx.shadowColor='#4499ff';
+  ctx.strokeStyle='#4499ff';ctx.lineWidth=3;
+  ctx.beginPath();ctx.arc(0,0,R+2,0,Math.PI*2);ctx.stroke();
+  ctx.shadowBlur=0;
+  // circular clip + foto
+  ctx.save();
+  ctx.beginPath();ctx.arc(0,0,R,0,Math.PI*2);ctx.clip();
+  if(imgMariaLoaded){
+    const s=R*2;ctx.drawImage(imgMaria,-R,-R,s,s);
+  } else {
+    ctx.fillStyle='#223366';ctx.beginPath();ctx.arc(0,0,R,0,Math.PI*2);ctx.fill();
+  }
+  ctx.restore();
+  // label
+  ctx.fillStyle='#88bbff';ctx.font='bold 9px sans-serif';ctx.textAlign='center';
+  ctx.fillText('Maria Gabriela',0,R+14);
+  ctx.restore();
+}
+
+// ═══════════════════════════════════════════════
+// DRAW: SIRLENE PORTRAIT (foto real + efeito etéreo)
+// ═══════════════════════════════════════════════
+function drawSirlene(cx,cy,scale=1){
+  const R=44;
+  ctx.save();ctx.translate(cx,cy);ctx.scale(scale,scale);
+  // ethereal outer glow pulsante
+  const glowA=0.3+Math.sin(stateTimer*0.04)*0.2;
+  ctx.shadowBlur=20;ctx.shadowColor='#aaddff';
+  ctx.strokeStyle=`rgba(170,220,255,${glowA+0.4})`;ctx.lineWidth=3;
+  ctx.setLineDash([5,4]);
+  ctx.beginPath();ctx.arc(0,0,R+2,0,Math.PI*2);ctx.stroke();
+  ctx.setLineDash([]);ctx.shadowBlur=0;
+  // estrelinhas flutuantes ao redor
+  ctx.fillStyle='#aaddff';
+  [[-38,-22],[-40,10],[38,-18],[40,14],[0,-46]].forEach(([sx,sy],i)=>{
+    ctx.globalAlpha=0.5+Math.sin(stateTimer*0.04+i)*0.4;
+    ctx.beginPath();ctx.arc(sx,sy,2.5,0,Math.PI*2);ctx.fill();
+  });
+  ctx.globalAlpha=1;
+  // circular clip + foto com leve transparência etérea
+  ctx.save();
+  ctx.beginPath();ctx.arc(0,0,R,0,Math.PI*2);ctx.clip();
+  if(imgSirleneLoaded){
+    ctx.globalAlpha=0.88;
+    const s=R*2;ctx.drawImage(imgSirlene,-R,-R,s,s);
+    ctx.globalAlpha=0.18;
+    ctx.fillStyle='#aaddff';ctx.fillRect(-R,-R,s,s);
+  } else {
+    ctx.fillStyle='#112244';ctx.beginPath();ctx.arc(0,0,R,0,Math.PI*2);ctx.fill();
+  }
+  ctx.restore();
+  ctx.globalAlpha=1;
+  // label
+  ctx.fillStyle='#aaddff';ctx.font='bold 9px sans-serif';ctx.textAlign='center';
+  ctx.fillText('Sirlene',0,R+14);
+  ctx.restore();
+}
+
+// ═══════════════════════════════════════════════
+// DRAW: PLAYER SHIP
+// ═══════════════════════════════════════════════
+function drawShip(x,y,inv){
+  if(inv>0&&Math.floor(stateTimer/5)%2===0)return;
+  ctx.save();ctx.translate(x,y);
+  ctx.shadowBlur=18;ctx.shadowColor='#ff69b4';
+  // engine trail
+  const tl=18+Math.random()*14;
+  const tg=ctx.createLinearGradient(-28,0,-28-tl,0);
+  tg.addColorStop(0,'rgba(255,105,180,0.9)');tg.addColorStop(1,'rgba(255,105,180,0)');
+  ctx.fillStyle=tg;
+  ctx.beginPath();ctx.moveTo(-28,-9);ctx.lineTo(-28-tl,0);ctx.lineTo(-28,9);ctx.fill();
+  // wings
+  ctx.shadowColor='#dd88ff';ctx.fillStyle='#cc66ff';
+  ctx.beginPath();ctx.moveTo(-8,0);ctx.lineTo(-22,-26);ctx.lineTo(8,-11);ctx.closePath();ctx.fill();
+  ctx.beginPath();ctx.moveTo(-8,0);ctx.lineTo(-22,26);ctx.lineTo(8,11);ctx.closePath();ctx.fill();
+  // hull
+  ctx.shadowColor='#e8c0ff';ctx.fillStyle='#e0b8ff';
+  ctx.beginPath();ctx.moveTo(-28,0);ctx.lineTo(5,-16);ctx.lineTo(42,0);ctx.lineTo(5,16);ctx.closePath();ctx.fill();
+  // cockpit
+  ctx.fillStyle='#bbddff';ctx.shadowColor='#bbddff';
+  ctx.beginPath();ctx.ellipse(10,0,15,11,0,0,Math.PI*2);ctx.fill();
+  // blue curly hair
+  ctx.shadowColor='#44aaff';ctx.fillStyle='#3399ff';
+  [[6,-18,8],[18,-20,6],[-3,-17,7],[14,-22,4]].forEach(([hx,hy,hr])=>{
+    ctx.beginPath();ctx.arc(hx,hy,hr,0,Math.PI*2);ctx.fill();
+  });
+  ctx.fillStyle='#88ccff';ctx.globalAlpha=0.5;
+  [[7,-19,3],[17,-21,2]].forEach(([hx,hy,hr])=>{ctx.beginPath();ctx.arc(hx,hy,hr,0,Math.PI*2);ctx.fill();});
+  ctx.globalAlpha=1;
+  // face
+  ctx.shadowBlur=0;ctx.fillStyle='#f5c898';
+  ctx.beginPath();ctx.arc(11,0,7,0,Math.PI*2);ctx.fill();
+  // love heart
+  ctx.shadowBlur=12;ctx.shadowColor='#ff1493';
+  heart(5,-5,5,'#ff1493');
+  ctx.shadowBlur=0;ctx.restore();
+}
+
+// ═══════════════════════════════════════════════
+// DRAW: ENEMY SHIP
+// ═══════════════════════════════════════════════
+function drawEnemy(e){
+  ctx.save();ctx.translate(e.x,e.y);
+  ctx.globalAlpha=e.stealth?0.18:1;
+  ctx.shadowBlur=12;ctx.shadowColor=e.col;
+  ctx.fillStyle=e.col;
+  ctx.beginPath();
+  ctx.moveTo(22,0);ctx.lineTo(-8,-17);ctx.lineTo(-23,-10);
+  ctx.lineTo(-23,10);ctx.lineTo(-8,17);ctx.closePath();ctx.fill();
+  ctx.shadowBlur=0;
+  ctx.fillStyle='rgba(255,255,255,0.88)';
+  ctx.font='bold 13px serif';ctx.textAlign='center';ctx.textBaseline='middle';
+  ctx.fillText(e.sym,-3,0);
+  if(e.hp<e.maxHp){
+    ctx.fillStyle='#333';ctx.fillRect(-18,-24,36,5);
+    ctx.fillStyle='#f33';ctx.fillRect(-18,-24,36*(e.hp/e.maxHp),5);
+  }
+  ctx.globalAlpha=1;ctx.restore();
+}
+
+// ═══════════════════════════════════════════════
+// DRAW: BOSS — DEATH STAR
+// ═══════════════════════════════════════════════
+function drawBoss(b){
+  if(!b||b.hp<=0)return;
+  ctx.save();ctx.translate(b.x,b.y);
+  const R=80;
+  const destroyed=1-(b.hp/b.maxHp);
+
+  // === OUTER SHELL ===
+  ctx.shadowBlur=40;ctx.shadowColor='#ff2200';
+  const sg=ctx.createRadialGradient(-R*0.3,-R*0.3,R*0.05,0,0,R);
+  sg.addColorStop(0,'#4a4a5e');sg.addColorStop(0.45,'#1e1e30');sg.addColorStop(1,'#080815');
+  ctx.fillStyle=sg;ctx.beginPath();ctx.arc(0,0,R,0,Math.PI*2);ctx.fill();
+
+  // surface grid lines
+  ctx.strokeStyle='rgba(80,80,110,0.4)';ctx.lineWidth=1;
+  for(let i=-3;i<=3;i++){
+    const yy=i*R/3.5;const rr=Math.sqrt(R*R-yy*yy);
+    ctx.beginPath();ctx.ellipse(0,yy,rr,rr*0.18,0,0,Math.PI*2);ctx.stroke();
+  }
+  for(let i=0;i<8;i++){
+    ctx.save();ctx.rotate(i*Math.PI/4+b.rot*0.4);
+    ctx.beginPath();ctx.moveTo(0,-R);ctx.lineTo(0,R);ctx.stroke();
+    ctx.restore();
+  }
+
+  // equatorial death trench
+  ctx.shadowBlur=20;ctx.shadowColor='#ff3300';
+  ctx.strokeStyle='#ff3300';ctx.lineWidth=5;
+  ctx.beginPath();ctx.ellipse(0,0,R,R*0.14,0,0,Math.PI*2);ctx.stroke();
+  ctx.strokeStyle='rgba(255,100,0,0.35)';ctx.lineWidth=10;
+  ctx.beginPath();ctx.ellipse(0,0,R,R*0.14,0,0,Math.PI*2);ctx.stroke();
+
+  // surface weapon nodes
+  ctx.shadowBlur=10;
+  for(let i=0;i<6;i++){
+    const a=i*Math.PI*2/6+b.rot;
+    const nx=Math.cos(a)*R*0.78;const ny=Math.sin(a)*R*0.38;
+    ctx.fillStyle='#ff3300';ctx.shadowColor='#ff3300';
+    ctx.beginPath();ctx.arc(nx,ny,5,0,Math.PI*2);ctx.fill();
+    ctx.strokeStyle='#ff5500';ctx.lineWidth=2;
+    ctx.beginPath();ctx.moveTo(nx,ny);ctx.lineTo(nx+Math.cos(a)*13,ny+Math.sin(a)*7);ctx.stroke();
+  }
+
+  // main superlaser eye
+  ctx.shadowBlur=25;ctx.shadowColor='#ff0000';
+  ctx.fillStyle='#200';ctx.beginPath();ctx.arc(R*0.28,-R*0.12,20,0,Math.PI*2);ctx.fill();
+  ctx.fillStyle='#ff0000';ctx.beginPath();ctx.arc(R*0.28,-R*0.12,12,0,Math.PI*2);ctx.fill();
+  ctx.fillStyle='#ff6600';ctx.beginPath();ctx.arc(R*0.28,-R*0.12,6,0,Math.PI*2);ctx.fill();
+  const pulse=0.4+Math.sin(stateTimer*0.1)*0.6;
+  ctx.globalAlpha=pulse;ctx.fillStyle='#ffff00';
+  ctx.beginPath();ctx.arc(R*0.28,-R*0.12,3,0,Math.PI*2);ctx.fill();
+  ctx.globalAlpha=1;
+
+  // === CRACKS ===
+  if(b.phase>=2){
+    const ca=Math.min(1,destroyed*1.8);
+    ctx.strokeStyle=`rgba(130,190,255,${ca})`;ctx.lineWidth=2.5;
+    ctx.shadowBlur=14;ctx.shadowColor='#88aaff';
+    const crk=[
+      [[-22,-38],[-8,-12],[8,22]],
+      [[28,-32],[12,2],[-2,38]],
+      [[-38,12],[-12,4],[12,-22]],
+      [[22,38],[6,16],[-18,-8]],
+    ];
+    crk.slice(0,2+Math.floor(destroyed*2)).forEach(pts=>{
+      ctx.beginPath();ctx.moveTo(...pts[0]);pts.slice(1).forEach(p=>ctx.lineTo(...p));ctx.stroke();
+    });
+  }
+
+  // === INNER GLOW (trapped person's light) ===
+  const personAlpha=0.12+destroyed*0.82;
+  const ig=ctx.createRadialGradient(0,0,0,0,0,R*0.62);
+  ig.addColorStop(0,`rgba(110,170,255,${0.3+destroyed*0.65})`);
+  ig.addColorStop(0.6,`rgba(50,100,200,${0.15+destroyed*0.3})`);
+  ig.addColorStop(1,'rgba(0,0,100,0)');
+  ctx.fillStyle=ig;ctx.beginPath();ctx.arc(0,0,R*0.62,0,Math.PI*2);ctx.fill();
+
+  // === PERSON INSIDE ===
+  ctx.globalAlpha=personAlpha;
+  ctx.fillStyle='#aaddff';ctx.shadowBlur=12;ctx.shadowColor='#aaddff';
+  // head
+  ctx.beginPath();ctx.arc(-4,-24,11,0,Math.PI*2);ctx.fill();
+  // body
+  ctx.fillRect(-9,-13,18,24);
+  // legs
+  ctx.fillRect(-9,11,7,15);ctx.fillRect(2,11,7,15);
+  // reaching arm — waves desperately
+  ctx.save();ctx.translate(-4,-8);
+  const armA=Math.sin(stateTimer*0.05)*0.4-0.6;
+  ctx.rotate(armA);
+  ctx.fillRect(-28,-4,28,7);
+  ctx.beginPath();ctx.arc(-28,0,6,0,Math.PI*2);ctx.fill();
+  ctx.restore();
+  // distressed face details (visible from phase 2)
+  if(destroyed>0.2){
+    ctx.globalAlpha=personAlpha*0.9;
+    ctx.fillStyle='#1a2a4a';ctx.shadowBlur=0;
+    ctx.beginPath();ctx.arc(-8,-26,2.8,0,Math.PI*2);ctx.fill();
+    ctx.beginPath();ctx.arc(0,-26,2.8,0,Math.PI*2);ctx.fill();
+    ctx.strokeStyle='#1a2a4a';ctx.lineWidth=2;
+    ctx.beginPath();ctx.ellipse(-4,-20,4,3,0,0,Math.PI*2);ctx.stroke();
+    // tear
+    ctx.fillStyle='#88bbff';ctx.globalAlpha=personAlpha*0.7;
+    ctx.beginPath();ctx.ellipse(-9,-21,2,4,0,0,Math.PI*2);ctx.fill();
+  }
+  ctx.globalAlpha=1;ctx.shadowBlur=0;
+
+  // === HP BAR ===
+  const bw=175,bx=-bw/2,by=-R-42;
+  ctx.fillStyle='rgba(0,0,0,0.82)';ctx.roundRect(bx-2,by-2,bw+4,18);ctx.fill();
+  const hpc=b.hp>b.maxHp*0.6?'#ff4400':b.hp>b.maxHp*0.25?'#ffaa00':'#4488ff';
+  ctx.fillStyle=hpc;ctx.shadowBlur=8;ctx.shadowColor=hpc;
+  ctx.fillRect(bx,by,bw*Math.max(0,b.hp/b.maxHp),14);
+  ctx.shadowBlur=0;ctx.strokeStyle='#ff4400';ctx.lineWidth=1;ctx.strokeRect(bx,by,bw,14);
+  ctx.fillStyle='#fff';ctx.font='bold 11px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';
+  ctx.fillText('"Ele"  '+Math.max(0,Math.ceil(b.hp))+' / '+b.maxHp,0,by-14);
+  ctx.textBaseline='alphabetic';ctx.restore();
+}
+
+// ═══════════════════════════════════════════════
+// PARTICLES / BULLETS / FLOATS
+// ═══════════════════════════════════════════════
+function explode(x,y,col,n=12,big=false){
+  for(let i=0;i<n;i++){
+    const a=(i/n)*Math.PI*2;
+    const spd=(big?3:1.5)+Math.random()*(big?4:3);
+    particles.push({x,y,vx:Math.cos(a)*spd,vy:Math.sin(a)*spd,sz:Math.random()*(big?5:3)+1,col,a:1,dec:0.025+Math.random()*0.02});
+  }
+}
+function loveBlast(x,y){
+  for(let i=0;i<22;i++){
+    const a=(i/22)*Math.PI*2,spd=2+Math.random()*5;
+    particles.push({x,y,vx:Math.cos(a)*spd,vy:Math.sin(a)*spd,sz:4+Math.random()*4,col:'#ff69b4',a:1,dec:0.014});
+  }
+}
+function drawParticle(p){
+  ctx.save();ctx.globalAlpha=p.a;ctx.fillStyle=p.col;
+  ctx.shadowBlur=8;ctx.shadowColor=p.col;
+  ctx.beginPath();ctx.arc(p.x,p.y,p.sz,0,Math.PI*2);ctx.fill();
+  ctx.shadowBlur=0;ctx.restore();
+}
+function drawBullet(b){
+  ctx.save();
+  if(b.isPlayer){heart(b.x,b.y-5,5,'#ff1493',0.9);}
+  else{
+    ctx.globalAlpha=0.85;ctx.fillStyle=b.col||'#f44';
+    ctx.shadowBlur=8;ctx.shadowColor=b.col||'#f44';
+    ctx.beginPath();ctx.arc(b.x,b.y,4.5,0,Math.PI*2);ctx.fill();
+    ctx.shadowBlur=0;
+  }
+  ctx.restore();
+}
+
+// ═══════════════════════════════════════════════
+// GAME CONTROL
+// ═══════════════════════════════════════════════
+function startLevel(idx){
+  currentLevel=idx;
+  bullets=[];eBullets=[];enemies=[];particles=[];floats=[];
+  spawnTimer=0;spawnCount=0;allSpawned=false;boss=null;
+  player.x=120;player.y=H/2;player.hp=player.maxHp;player.invincible=0;
+  dialogStep=0;gs='story';stateTimer=0;
+}
+function advanceLevel(){
+  currentLevel+1>=LEVELS.length?gs='victory':startLevel(currentLevel+1);
+  stateTimer=0;
+}
+function resetGame(){score=0;player.loveCharge=0;currentLevel=0;gs='intro';stateTimer=0;}
+
+function spawnEnemy(){
+  const lv=LEVELS[currentLevel];
+  let vy=0;
+  if(lv.pat==='wave'||lv.pat==='wave_heavy')vy=(Math.random()-0.5)*2;
+  if(lv.pat==='swarm')vy=(Math.random()-0.5)*4;
+  enemies.push({x:W+35,y:60+Math.random()*(H-120),vx:-lv.eSpd,vy,
+    hp:lv.eHp,maxHp:lv.eHp,shootTimer:30+Math.random()*lv.eRate,
+    sym:lv.sym,col:lv.col,phase:Math.random()*Math.PI*2,
+    stealth:false,stealthTimer:0,split:false});
+  spawnCount++;
+}
+function spawnBoss(){
+  boss={x:W-190,y:H/2,rot:0,hp:400,maxHp:400,phase:1,
+    targetY:H/2,drift:0,shootTimer:0,patternTimer:0,attackIdx:0,
+    phaseMsg:null,phaseMsgTimer:0};
+}
+
+// ═══════════════════════════════════════════════
+// UPDATE
+// ═══════════════════════════════════════════════
+function update(){
+  stateTimer++;
+  if(gs==='playing'||gs==='boss'){
+    updateStars();updatePlayer();
+    updateBullets();updateEnemies();
+    updateParticles();updateFloats();
+    if(gs==='playing'){
+      updateSpawn();
+      if(allSpawned&&enemies.length===0){gs='levelEnd';stateTimer=0;}
+    }
+    if(gs==='boss')updateBoss();
+    checkCollisions();
+  }
+}
+
+function updatePlayer(){
+  let dx=0,dy=0;
+  if(keys['ArrowUp']||keys['KeyW'])dy=-1;
+  if(keys['ArrowDown']||keys['KeyS'])dy=1;
+  if(keys['ArrowLeft']||keys['KeyA'])dx=-1;
+  if(keys['ArrowRight']||keys['KeyD'])dx=1;
+  if(touch.joy.active){
+    const jdx=touch.joy.x-touch.joy.bx,jdy=touch.joy.y-touch.joy.by;
+    const jd=Math.sqrt(jdx*jdx+jdy*jdy);
+    if(jd>JOY_DEAD){dx=jdx/jd;dy=jdy/jd;}
+  }
+  player.x=Math.max(28,Math.min(W-28,player.x+dx*player.speed));
+  player.y=Math.max(28,Math.min(H-28,player.y+dy*player.speed));
+  if(player.shootCooldown>0)player.shootCooldown--;
+  const shoot=keys['Space']||touch.fire.active;
+  if(shoot&&player.shootCooldown===0){
+    const charged=player.loveCharge>=50;
+    bullets.push({x:player.x+42,y:player.y,vx:11,vy:0,isPlayer:true,dmg:1});
+    if(charged){
+      bullets.push({x:player.x+32,y:player.y-12,vx:10,vy:-1.5,isPlayer:true,dmg:1});
+      bullets.push({x:player.x+32,y:player.y+12,vx:10,vy:1.5,isPlayer:true,dmg:1});
+    }
+    player.shootCooldown=charged?8:13;
+  }
+  if(player.invincible>0)player.invincible--;
+}
+
+function updateSpawn(){
+  const lv=LEVELS[currentLevel];
+  if(lv.pat==='boss'){if(!boss){spawnBoss();gs='boss';}return;}
+  if(spawnCount<lv.eCount){
+    if(++spawnTimer>=lv.eDelay){spawnTimer=0;spawnEnemy();}
+  } else allSpawned=true;
+}
+
+function updateBullets(){
+  bullets=bullets.filter(b=>{b.x+=b.vx;b.y+=b.vy;return b.x<W+20&&b.y>-20&&b.y<H+20;});
+  eBullets=eBullets.filter(b=>{b.x+=b.vx;b.y+=b.vy;return b.x>-20&&b.x<W+20&&b.y>-20&&b.y<H+20;});
+}
+
+function updateEnemies(){
+  const lv=LEVELS[currentLevel];
+  enemies.forEach(e=>{
+    e.x+=e.vx;e.y+=e.vy;e.phase+=0.04;
+    if(lv.pat==='wave')e.vy=Math.sin(e.phase)*2;
+    if(lv.pat==='wave_heavy')e.vy=Math.sin(e.phase*0.8)*3;
+    if(lv.pat==='swarm')e.vy=Math.sin(e.phase*1.5)*3;
+    if(lv.pat==='spread')e.vy=Math.sin(e.phase)*1.8;
+    if(lv.pat==='charge'&&e.x<player.x+260){
+      const dx=player.x-e.x,dy=player.y-e.y,d=Math.sqrt(dx*dx+dy*dy);
+      if(d>0){e.vx=(dx/d)*lv.eSpd*1.9;e.vy=(dy/d)*lv.eSpd;}
+    }
+    if(lv.pat==='aggressive'){
+      const dx=player.x-e.x,dy=player.y-e.y,d=Math.sqrt(dx*dx+dy*dy);
+      if(d>0){e.vx=(dx/d)*lv.eSpd;e.vy=(dy/d)*lv.eSpd*0.75;}
+    }
+    if(lv.pat==='stealth'){e.stealthTimer++;e.stealth=(Math.floor(e.stealthTimer/80)%2===1);}
+    if(e.y<18||e.y>H-18)e.vy*=-1;
+    e.shootTimer--;
+    if(e.shootTimer<=0&&!e.stealth){
+      e.shootTimer=lv.eRate+Math.random()*30;
+      const dx=player.x-e.x,dy=player.y-e.y,d=Math.sqrt(dx*dx+dy*dy);
+      if(d>0)eBullets.push({x:e.x-10,y:e.y,vx:(dx/d)*lv.eBspd,vy:(dy/d)*lv.eBspd,col:e.col});
+    }
+  });
+  enemies=enemies.filter(e=>e.x>-65);
+}
+
+function updateBoss(){
+  if(!boss)return;
+  boss.rot+=0.012;boss.patternTimer++;
+  if(boss.hp<boss.maxHp*0.66&&boss.phase===1){
+    boss.phase=2;explode(boss.x,boss.y,'#4488ff',28,true);
+    boss.phaseMsg='Ele está sentindo o amor chegar...';boss.phaseMsgTimer=200;
+  }
+  if(boss.hp<boss.maxHp*0.33&&boss.phase===2){
+    boss.phase=3;explode(boss.x,boss.y,'#aaddff',40,true);loveBlast(boss.x,boss.y);
+    boss.phaseMsg='Quase lá, Maria Gabriela! Salva ele!';boss.phaseMsgTimer=220;
+  }
+  if(boss.phaseMsgTimer>0)boss.phaseMsgTimer--;
+  boss.drift+=0.007;boss.targetY=H/2+Math.sin(boss.drift)*175;
+  boss.y+=(boss.targetY-boss.y)*0.016;
+  boss.x=W-190+Math.sin(stateTimer*0.014)*22;
+  const sRate=boss.phase===1?95:boss.phase===2?58:115;
+  if(++boss.shootTimer>=sRate){
+    boss.shootTimer=0;boss.attackIdx=(boss.attackIdx+1)%4;
+    const dx=player.x-boss.x,dy=player.y-boss.y,d=Math.sqrt(dx*dx+dy*dy),spd=3.5+boss.phase;
+    if(boss.attackIdx===0&&d>0)
+      eBullets.push({x:boss.x-48,y:boss.y,vx:(dx/d)*spd,vy:(dy/d)*spd,col:'#4488ff'});
+    else if(boss.attackIdx===1&&boss.phase>=2)
+      for(let i=-2;i<=2;i++)eBullets.push({x:boss.x-48,y:boss.y,vx:-spd,vy:i*1.9,col:'#2255bb'});
+    else if(boss.attackIdx===2&&d>0){
+      eBullets.push({x:boss.x-48,y:boss.y-16,vx:(dx/d)*spd,vy:(dy/d)*spd-1,col:'#4488ff'});
+      eBullets.push({x:boss.x-48,y:boss.y+16,vx:(dx/d)*spd,vy:(dy/d)*spd+1,col:'#4488ff'});
+    }
+    else if(boss.attackIdx===3&&boss.phase>=2)
+      for(let i=0;i<8;i++){const a=(i/8)*Math.PI*2;eBullets.push({x:boss.x,y:boss.y,vx:Math.cos(a)*4.5,vy:Math.sin(a)*4.5,col:'#88aaff'});}
+  }
+  if(boss.hp<=0){
+    loveBlast(boss.x,boss.y);loveBlast(boss.x+15,boss.y-20);
+    explode(boss.x,boss.y,'#4488ff',70,true);
+    gs='victory';stateTimer=0;
+  }
+}
+
+function updateParticles(){
+  particles.forEach(p=>{p.x+=p.vx;p.y+=p.vy;p.vx*=0.97;p.vy*=0.97;p.a-=p.dec;p.sz*=0.993;});
+  particles=particles.filter(p=>p.a>0.02&&p.sz>0.3);
+}
+function updateFloats(){
+  floats.forEach(f=>{f.y-=0.8;f.a-=0.02;});
+  floats=floats.filter(f=>f.a>0);
+}
+
+// ═══════════════════════════════════════════════
+// COLLISIONS
+// ═══════════════════════════════════════════════
+function checkCollisions(){
+  const px=player.x,py=player.y,lv=LEVELS[currentLevel];
+  if(player.invincible===0){
+    eBullets=eBullets.filter(b=>{
+      if(Math.hypot(b.x-px,b.y-py)<17){
+        player.hp-=14;player.invincible=65;explode(b.x,b.y,'#f44',7);
+        floats.push({x:px,y:py-20,text:'-14',col:'#f44',a:1});
+        if(player.hp<=0){gs='gameover';stateTimer=0;}
+        return false;
+      }return true;
+    });
+    enemies.forEach(e=>{if(Math.hypot(e.x-px,e.y-py)<22){player.hp-=18;player.invincible=80;explode(e.x,e.y,e.col,10);if(player.hp<=0){gs='gameover';stateTimer=0;}}});
+    if(boss&&boss.hp>0&&Math.hypot(boss.x-px,boss.y-py)<82){player.hp-=8;player.invincible=55;if(player.hp<=0){gs='gameover';stateTimer=0;}}
+  }
+  bullets=bullets.filter(b=>{
+    let hit=false;
+    enemies=enemies.filter(e=>{
+      if(hit)return true;
+      if(Math.hypot(b.x-e.x,b.y-e.y)<25&&!e.stealth){
+        e.hp-=b.dmg;explode(e.x,e.y,e.col,5);
+        if(e.hp<=0){
+          score+=10;player.loveCharge=Math.min(100,player.loveCharge+6);
+          explode(e.x,e.y,e.col,15);
+          floats.push({x:e.x,y:e.y-10,text:'+10',col:'#ffdd88',a:1});
+          if(lv.pat==='split'&&!e.split&&e.maxHp>1){
+            const mk=(dy2)=>({x:e.x,y:e.y+dy2,vx:e.vx*1.1,vy:e.vy+dy2*0.1,hp:1,maxHp:1,shootTimer:40,sym:e.sym,col:e.col,phase:e.phase,stealth:false,stealthTimer:0,split:true});
+            enemies.push(mk(-18),mk(18));
+          }
+        }
+        hit=true;return e.hp>0;
+      }return true;
+    });
+    if(!hit&&boss&&boss.hp>0&&Math.hypot(b.x-boss.x,b.y-boss.y)<82){
+      boss.hp-=b.dmg;explode(b.x,b.y,'#4488ff',5);
+      player.loveCharge=Math.min(100,player.loveCharge+1.5);score+=3;hit=true;
+    }
+    return!hit;
+  });
+  player.hp=Math.min(player.maxHp,player.hp);
+}
+
+// ═══════════════════════════════════════════════
+// HUD
+// ═══════════════════════════════════════════════
+const HINTS=['Você consegue, filha!','Atira com o coração!','Desvia e avança!','Você é mais forte!','O amor é sua arma!','Vai, Maria Gabriela!'];
+
+function renderHUD(){
+  // HP
+  ctx.fillStyle='rgba(0,0,0,0.55)';ctx.fillRect(10,10,204,20);
+  const hp=player.hp/player.maxHp;
+  const hc=hp>0.6?'#ff69b4':hp>0.3?'#ffaa00':'#f33';
+  ctx.fillStyle=hc;ctx.shadowBlur=6;ctx.shadowColor=hc;
+  ctx.fillRect(11,11,202*hp,18);ctx.shadowBlur=0;
+  ctx.strokeStyle='#ff69b4';ctx.lineWidth=1.5;ctx.strokeRect(10,10,204,20);
+  ctx.fillStyle='#fff';ctx.font='bold 11px sans-serif';ctx.textAlign='left';
+  ctx.fillText('❤ '+Math.max(0,player.hp)+' / '+player.maxHp,15,24);
+  // Love charge
+  ctx.fillStyle='rgba(0,0,0,0.55)';ctx.fillRect(10,35,204,13);
+  ctx.fillStyle='#ffdd00';ctx.shadowBlur=5;ctx.shadowColor='#ffdd00';
+  ctx.fillRect(11,36,202*(player.loveCharge/100),11);ctx.shadowBlur=0;
+  ctx.strokeStyle='#ffdd88';ctx.lineWidth=1;ctx.strokeRect(10,35,204,13);
+  ctx.fillStyle='#ffdd88';ctx.font='9px sans-serif';ctx.textAlign='left';
+  ctx.fillText('✦ Amor'+(player.loveCharge>=50?' [TURBO!]':''),15,44);
+  // Level
+  const lv=LEVELS[currentLevel];
+  ctx.fillStyle='#fff';ctx.font='bold 13px sans-serif';ctx.textAlign='right';
+  ctx.fillText('Nível '+(currentLevel+1)+': '+lv.name,W-10,24);
+  ctx.fillStyle='#ffdd88';ctx.font='11px sans-serif';
+  ctx.fillText('♦ '+score,W-10,42);
+  // Sirlene bar
+  ctx.fillStyle='rgba(0,0,30,0.7)';ctx.fillRect(0,H-44,W,44);
+  ctx.strokeStyle='#334466';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(0,H-44);ctx.lineTo(W,H-44);ctx.stroke();
+  ctx.fillStyle='#aaddff';ctx.font='bold 10px sans-serif';ctx.textAlign='left';ctx.fillText('✦ Sirlene:',10,H-26);
+  ctx.fillStyle='#ddeeff';ctx.font='italic 10px sans-serif';ctx.textAlign='center';
+  ctx.fillText(HINTS[Math.floor(stateTimer/210)%HINTS.length],W/2+30,H-26);
+  ctx.fillStyle='#555';ctx.font='9px sans-serif';
+  ctx.fillText('Setas: mover  |  Espaço: atirar',W/2+30,H-12);
+  // Boss phase msg
+  if(boss&&boss.phaseMsgTimer>0&&boss.phaseMsg){
+    ctx.globalAlpha=Math.min(1,boss.phaseMsgTimer/50);
+    ctx.fillStyle='#aaddff';ctx.font='italic bold 16px serif';ctx.textAlign='center';
+    ctx.shadowBlur=10;ctx.shadowColor='#aaddff';
+    ctx.fillText(boss.phaseMsg,W/2,H/2-90);
+    ctx.shadowBlur=0;ctx.globalAlpha=1;
+  }
+  // Floating texts
+  floats.forEach(f=>{
+    ctx.globalAlpha=f.a;ctx.fillStyle=f.col;
+    ctx.font='bold 13px sans-serif';ctx.textAlign='center';
+    ctx.fillText(f.text,f.x,f.y);
+  });
+  ctx.globalAlpha=1;
+  // Touch controls
+  renderTouchControls();
+}
+
+function renderTouchControls(){
+  // Joystick base (always visible, subtle)
+  ctx.globalAlpha=0.2;ctx.fillStyle='#fff';
+  ctx.beginPath();ctx.arc(touch.joy.bx||130,(touch.joy.by||H-110),JOY_R,0,Math.PI*2);ctx.fill();
+  if(touch.joy.active){
+    ctx.globalAlpha=0.55;ctx.fillStyle='#ff69b4';
+    ctx.beginPath();ctx.arc(touch.joy.x,touch.joy.y,28,0,Math.PI*2);ctx.fill();
+  }
+  // Fire button
+  ctx.globalAlpha=touch.fire.active?0.75:0.28;
+  ctx.fillStyle='#ff1493';
+  ctx.beginPath();ctx.arc(W-90,H-90,58,0,Math.PI*2);ctx.fill();
+  ctx.globalAlpha=touch.fire.active?0.95:0.5;
+  ctx.fillStyle='#fff';ctx.font='bold 22px serif';ctx.textAlign='center';ctx.textBaseline='middle';
+  ctx.fillText('♥',W-90,H-88);
+  ctx.textBaseline='alphabetic';ctx.globalAlpha=1;
+}
+
+// ═══════════════════════════════════════════════
+// SCREENS
+// ═══════════════════════════════════════════════
+function renderIntro(){
+  ctx.fillStyle='rgba(0,0,18,0.78)';ctx.fillRect(0,0,W,H);
+  ctx.shadowBlur=28;ctx.shadowColor='#ff69b4';
+  ctx.fillStyle='#ff69b4';ctx.font='bold 44px serif';ctx.textAlign='center';
+  ctx.fillText('Maria Gabriela',W/2,125);
+  ctx.shadowColor='#ffdd88';ctx.fillStyle='#ffdd88';
+  ctx.font='bold 22px serif';ctx.fillText('e o Amor que Transcende',W/2,164);
+  ctx.shadowBlur=0;
+  ctx.fillStyle='#aaddff';ctx.font='italic 13px serif';
+  ctx.fillText('Uma jornada pelo tempo, pelo espaço e pela distância',W/2,190);
+  // ship center
+  drawShip(W/2,295,0);
+  // orbit hearts
+  for(let i=0;i<10;i++){
+    const a=(i/10)*Math.PI*2+stateTimer*0.018;
+    ctx.globalAlpha=0.45+Math.sin(stateTimer*0.04+i)*0.4;
+    heart(W/2+Math.cos(a)*110,295+Math.sin(a)*65-7,7,'#ff69b4');
+  }
+  ctx.globalAlpha=1;
+  // portraits preview
+  drawMaria(W/2-140,430,0.65);
+  drawSirlene(W/2+140,430,0.65);
+  ctx.fillStyle='#ddeeff';ctx.font='12px sans-serif';ctx.textAlign='center';
+  ctx.fillText('10 níveis. 10 batalhas. Um único objetivo:',W/2,400);
+  ctx.fillStyle='#ff69b4';ctx.font='bold 14px sans-serif';
+  ctx.fillText('provar que o amor vence tudo.',W/2,418);
+  ctx.fillStyle=Math.sin(stateTimer*0.06)>0?'#ffdd88':'#cc9900';
+  ctx.font='bold 16px sans-serif';ctx.fillText('[ ESPAÇO / TAP para começar ]',W/2,510);
+  ctx.fillStyle='#555';ctx.font='10px sans-serif';ctx.fillText('Setas: mover  ·  Espaço: atirar  ·  Toque: controles na tela',W/2,535);
+}
+
+function wrapText(text,maxW){
+  const words=text.split(' ');const lines=[];let line='';
+  words.forEach(w=>{
+    const t=line?line+' '+w:w;
+    if(ctx.measureText(t).width>maxW){lines.push(line);line=w;}else line=t;
+  });
+  if(line)lines.push(line);return lines;
+}
+
+function renderStory(){
+  ctx.fillStyle='rgba(0,0,18,0.9)';ctx.fillRect(0,0,W,H);
+  const lv=LEVELS[currentLevel];
+  // Level title
+  ctx.shadowBlur=14;ctx.shadowColor=lv.col;
+  ctx.fillStyle=lv.col;ctx.font='bold 28px serif';ctx.textAlign='center';
+  ctx.fillText('Nível '+lv.id,W/2,52);
+  ctx.shadowColor='#fff';ctx.fillStyle='#fff';ctx.font='bold 22px serif';
+  ctx.fillText(lv.name,W/2,84);
+  ctx.shadowColor='#aaddff';ctx.fillStyle='#aaddff';ctx.font='italic 13px serif';
+  ctx.fillText('"'+lv.sub+'"',W/2,108);
+  ctx.shadowBlur=0;
+
+  if(dialogStep===0){
+    // SIRLENE speaks
+    drawSirlene(110,245,1);
+    // bubble
+    ctx.fillStyle='rgba(10,20,70,0.88)';
+    ctx.roundRect(160,145,W-190,165);ctx.fill();
+    ctx.strokeStyle='#4488ff';ctx.lineWidth=1.5;
+    ctx.roundRect(160,145,W-190,165);ctx.stroke();
+    // triangle pointer
+    ctx.fillStyle='rgba(10,20,70,0.88)';
+    ctx.beginPath();ctx.moveTo(160,190);ctx.lineTo(140,200);ctx.lineTo(160,210);ctx.fill();
+    ctx.fillStyle='#aaddff';ctx.font='bold 11px sans-serif';ctx.textAlign='left';
+    ctx.fillText('Sirlene diz:',168,166);
+    ctx.fillStyle='#ddeeff';ctx.font='italic 13px serif';
+    ctx.font='italic 12.5px serif';
+    const lines=wrapText(lv.sirlene,W-230);
+    lines.forEach((l,i)=>{ctx.fillText(l,168,186+i*20);});
+    ctx.fillStyle='rgba(255,220,100,0.8)';ctx.font='11px sans-serif';ctx.textAlign='center';
+    ctx.fillText('[ ESPAÇO / TAP para Maria responder ]',W/2,340);
+  } else {
+    // MARIA responds
+    drawMaria(W-110,245,1);
+    // bubble
+    ctx.fillStyle='rgba(20,10,50,0.88)';
+    ctx.roundRect(30,145,W-190,130);ctx.fill();
+    ctx.strokeStyle='#cc88ff';ctx.lineWidth=1.5;
+    ctx.roundRect(30,145,W-190,130);ctx.stroke();
+    // triangle pointer right
+    ctx.fillStyle='rgba(20,10,50,0.88)';
+    ctx.beginPath();ctx.moveTo(W-160,195);ctx.lineTo(W-140,205);ctx.lineTo(W-160,215);ctx.fill();
+    ctx.fillStyle='#ee99ff';ctx.font='bold 11px sans-serif';ctx.textAlign='left';
+    ctx.fillText('Maria Gabriela:',38,166);
+    ctx.fillStyle='#fff';ctx.font='italic 13.5px serif';
+    const ml=wrapText(lv.maria,W-230);
+    ml.forEach((l,i)=>{ctx.fillText(l,38,186+i*22);});
+    // enemy preview
+    if(lv.pat!=='boss'){
+      ctx.fillStyle='#888';ctx.font='11px sans-serif';ctx.textAlign='center';
+      ctx.fillText(lv.eCount+' inimigos  ·  representando "'+lv.name+'"',W/2,300);
+    } else {
+      ctx.fillStyle='#4488ff';ctx.font='bold 12px sans-serif';ctx.textAlign='center';
+      ctx.fillText('⚠ BATALHA FINAL — Confronto com "Ele"',W/2,300);
+    }
+    ctx.fillStyle=Math.sin(stateTimer*0.07)>0?'#ffdd88':'#cc9900';
+    ctx.font='bold 15px sans-serif';ctx.textAlign='center';
+    ctx.fillText('[ ESPAÇO / TAP para batalhar! ]',W/2,340);
+  }
+  // ship preview bottom
+  ctx.save();ctx.scale(0.6,0.6);drawShip(W*0.5/0.6,490/0.6,0);ctx.restore();
+}
+
+function renderLevelEnd(){
+  ctx.fillStyle='rgba(0,0,18,0.9)';ctx.fillRect(0,0,W,H);
+  const lv=LEVELS[currentLevel];
+  ctx.shadowBlur=22;ctx.shadowColor='#ffdd88';
+  ctx.fillStyle='#ffdd88';ctx.font='bold 34px serif';ctx.textAlign='center';
+  ctx.fillText('✦ Vitória! ✦',W/2,72);ctx.shadowBlur=0;
+  ctx.fillStyle=lv.col;ctx.font='bold 18px serif';
+  ctx.fillText('Você superou: '+lv.name,W/2,108);
+  // lesson box
+  ctx.fillStyle='rgba(8,15,50,0.92)';ctx.roundRect(80,128,W-160,140);ctx.fill();
+  ctx.strokeStyle='#ffdd88';ctx.lineWidth=1.2;ctx.roundRect(80,128,W-160,140);ctx.stroke();
+  ctx.fillStyle='#ffdd88';ctx.font='bold 11px sans-serif';ctx.fillText('✦ Lição aprendida:',W/2,150);
+  ctx.fillStyle='#fff';ctx.font='italic 15px serif';
+  lv.lesson.split('\n').forEach((l,i)=>ctx.fillText(l,W/2,176+i*26));
+  // Maria's win line
+  ctx.fillStyle='rgba(30,10,60,0.88)';ctx.roundRect(100,290,W-200,70);ctx.fill();
+  ctx.strokeStyle='#cc88ff';ctx.lineWidth=1;ctx.roundRect(100,290,W-200,70);ctx.stroke();
+  ctx.fillStyle='#ee99ff';ctx.font='bold 10px sans-serif';ctx.fillText('Maria Gabriela:',W/2,310);
+  ctx.fillStyle='#fff';ctx.font='italic 13px serif';ctx.fillText('"'+lv.mariaWin+'"',W/2,332);
+  // portraits
+  drawMaria(W/2-80,410,0.7);drawSirlene(W/2+80,410,0.7);
+  // orbit hearts
+  for(let i=0;i<7;i++){const a=(i/7)*Math.PI*2+stateTimer*0.018;ctx.globalAlpha=0.5+Math.sin(stateTimer*0.05+i)*0.35;heart(W/2+Math.cos(a)*100,410+Math.sin(a)*35-7,7,'#ff69b4');}
+  ctx.globalAlpha=1;
+  if(stateTimer>90){
+    ctx.fillStyle=Math.sin(stateTimer*0.07)>0?'#aaddff':'#5599cc';
+    ctx.font='bold 15px sans-serif';ctx.textAlign='center';
+    const nx=currentLevel+1<LEVELS.length?(currentLevel+1===LEVELS.length-1?'[ ESPAÇO para o Combate Final ]':'[ ESPAÇO para o próximo nível ]'):'';
+    ctx.fillText(nx,W/2,502);
+  }
+  ctx.fillStyle='#555';ctx.font='11px sans-serif';ctx.fillText('Pontuação: '+score,W/2,530);
+}
+
+function renderGameOver(){
+  ctx.fillStyle='rgba(0,0,0,0.93)';ctx.fillRect(0,0,W,H);
+  ctx.shadowBlur=18;ctx.shadowColor='#f44';ctx.fillStyle='#f44';
+  ctx.font='bold 40px serif';ctx.textAlign='center';ctx.fillText('Você caiu...',W/2,175);ctx.shadowBlur=0;
+  ctx.fillStyle='rgba(10,20,60,0.88)';ctx.roundRect(100,210,W-200,135);ctx.fill();
+  ctx.strokeStyle='#4488ff';ctx.lineWidth=1;ctx.roundRect(100,210,W-200,135);ctx.stroke();
+  drawSirlene(W/2,283,0.85);
+  ctx.fillStyle='#aaddff';ctx.font='italic 14px serif';ctx.textAlign='center';
+  ctx.fillText('"Mas cada queda é um recomeço,',W/2,248);
+  ctx.fillText('minha filha."',W/2,268);
+  ctx.fillStyle='#6688aa';ctx.font='11px sans-serif';ctx.fillText('— Sirlene',W/2,326);
+  ctx.fillStyle='#ddeeff';ctx.font='13px sans-serif';ctx.fillText('O amor é resiliente. E você também é.',W/2,368);
+  ctx.fillStyle=Math.sin(stateTimer*0.07)>0?'#ffdd88':'#cc9900';
+  ctx.font='bold 16px sans-serif';ctx.fillText('[ ESPAÇO / TAP para tentar novamente ]',W/2,430);
+}
+
+function renderVictory(){
+  ctx.fillStyle='rgba(0,0,18,0.92)';ctx.fillRect(0,0,W,H);
+  for(let i=0;i<14;i++){
+    const a=(i/14)*Math.PI*2+stateTimer*0.006;
+    const r=155+Math.sin(stateTimer*0.025+i)*32;
+    ctx.globalAlpha=0.4+Math.sin(stateTimer*0.04+i)*0.42;
+    heart(W/2+Math.cos(a)*r,H/2+Math.sin(a)*90-9,10,'#ff69b4');
+  }
+  ctx.globalAlpha=1;
+  ctx.shadowBlur=28;ctx.shadowColor='#ffdd88';
+  ctx.fillStyle='#ffdd88';ctx.font='bold 34px serif';ctx.textAlign='center';
+  ctx.fillText('✦ O Amor Transcendeu ✦',W/2,70);ctx.shadowBlur=0;
+  ctx.fillStyle='#aaddff';ctx.font='bold 17px serif';ctx.fillText('Maria Gabriela salvou Ele.',W/2,108);
+  // portraits
+  drawMaria(W/2-100,195,0.85);drawSirlene(W/2+100,195,0.85);
+  // message box
+  ctx.fillStyle='rgba(8,15,50,0.9)';ctx.roundRect(55,248,W-110,215);ctx.fill();
+  ctx.strokeStyle='#ffdd88';ctx.lineWidth=1.2;ctx.roundRect(55,248,W-110,215);ctx.stroke();
+  ctx.fillStyle='#fff';ctx.font='italic 14px serif';
+  [
+    'O amor que você carregou por esse espaço imenso',
+    'chegou onde precisava chegar.',
+    '',
+    'Você provou que o amor transcende o tempo,',
+    'a distância, a dor, e até mesmo a morte.',
+    '',
+    '"Obrigado por tudo, Maria Gabriela.',
+    'Você é, e sempre será, extraordinária."',
+  ].forEach((l,i)=>ctx.fillText(l,W/2,276+i*25));
+  ctx.shadowBlur=8;ctx.shadowColor='#aaddff';ctx.fillStyle='#aaddff';
+  ctx.font='italic bold 12px serif';ctx.fillText('✦ Com todo amor, de onde eu estiver — Sirlene',W/2,475);
+  ctx.shadowBlur=0;
+  ctx.fillStyle=Math.sin(stateTimer*0.06)>0?'#ffdd88':'#cc9900';
+  ctx.font='bold 14px sans-serif';ctx.fillText('[ ESPAÇO / TAP para jogar novamente ]',W/2,520);
+  ctx.fillStyle='#888';ctx.font='11px sans-serif';ctx.fillText('Pontuação final: '+score,W/2,545);
+}
+
+// ═══════════════════════════════════════════════
+// RENDER
+// ═══════════════════════════════════════════════
+function render(){
+  ctx.fillStyle='#000010';ctx.fillRect(0,0,W,H);
+  drawStars();
+  if(gs==='intro')renderIntro();
+  else if(gs==='story')renderStory();
+  else if(gs==='playing'||gs==='boss'){
+    particles.forEach(drawParticle);
+    eBullets.forEach(drawBullet);bullets.forEach(drawBullet);
+    enemies.forEach(drawEnemy);
+    drawBoss(boss);
+    drawShip(player.x,player.y,player.invincible);
+    renderHUD();
+  }
+  else if(gs==='levelEnd')renderLevelEnd();
+  else if(gs==='gameover')renderGameOver();
+  else if(gs==='victory')renderVictory();
+}
+
+// ═══════════════════════════════════════════════
+// LOOP
+// ═══════════════════════════════════════════════
+function loop(){update();render();requestAnimationFrame(loop);}
+loop();
+</script>
+</body>
+</html>

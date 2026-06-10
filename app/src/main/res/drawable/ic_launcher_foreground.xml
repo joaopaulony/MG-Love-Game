@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="100"
+    android:viewportHeight="100">
+    <!-- Heart Shape -->
+    <path
+        android:fillColor="#FF69B4"
+        android:pathData="M50,35 C50,30 40,25 35,25 C25,25 20,35 20,45 C20,60 50,85 50,85 C50,85 80,60 80,45 C80,35 75,25 65,25 C60,25 50,30 50,35" />
+</vector>
